@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BPI training unit 3D model, issue B</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout idea: one-screen tool. The model fills the stage; a narrow instrument panel on the left holds views, layers and the readout. */
+:root{
+  --ink:#1b2530; --ink-soft:#5a6673; --paper:#f4f6f7; --panel:#ffffff; --line:#d5dbe0;
+  --steel:#2f4a5f; --signal:#d9541e; --signal-soft:#fbe9df; --stage:#dfe6ec;
+  --font-display:"Archivo","Arial Narrow",Arial,sans-serif; --font-body:"IBM Plex Sans","Segoe UI",Helvetica,Arial,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:14px/1.45 var(--font-body);overflow:hidden}
+button{font:inherit;color:inherit}
+#app{display:grid;grid-template-columns:316px 1fr;height:100%}
+#panel{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;display:flex;flex-direction:column;gap:0;min-width:0}
+#panel header{padding:16px 18px 12px;border-bottom:1px solid var(--line)}
+#panel h1{font:700 19px/1.15 var(--font-display);letter-spacing:.01em;margin:0 0 4px;text-wrap:balance}
+#panel header p{margin:0;color:var(--ink-soft);font-size:12.5px}
+.sec{padding:12px 18px 14px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.sec h2{font:600 11px/1 var(--font-display);letter-spacing:.12em;text-transform:uppercase;color:var(--steel);margin:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.btn{background:var(--paper);border:1px solid var(--line);border-radius:5px;padding:7px 9px;text-align:left;cursor:pointer;min-width:0;line-height:1.25}
+.btn:hover{border-color:var(--steel)}
+.btn:focus-visible,.tog input:focus-visible+span,.chip:focus-visible,#menu:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+.btn[aria-pressed="true"]{background:var(--steel);border-color:var(--steel);color:#fff}
+.btn small{display:block;color:var(--ink-soft);font-size:11.5px}
+.btn[aria-pressed="true"] small{color:#d4dee6}
+.list{display:flex;flex-direction:column;gap:6px}
+.tog{display:flex;align-items:center;gap:9px;cursor:pointer;padding:2px 0}
+.tog input{position:absolute;opacity:0;width:1px;height:1px}
+.tog span.sw{flex:none;width:30px;height:17px;border-radius:9px;background:#c3cbd2;position:relative;transition:background .15s}
+.tog span.sw::after{content:"";position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:transform .15s}
+.tog input:checked+span.sw{background:var(--steel)}
+.tog input:checked+span.sw::after{transform:translateX(13px)}
+#card{background:var(--signal-soft);border-bottom:1px solid var(--line)}
+#card[hidden]{display:none}
+#card h3{font:700 15px/1.2 var(--font-display);margin:0}
+#card p{margin:0}
+#card .meta{color:var(--ink-soft);font-size:12.5px;font-variant-numeric:tabular-nums}
+.tagrow{display:flex;flex-wrap:wrap;gap:5px}
+.chip{font:600 11.5px/1 var(--font-display);letter-spacing:.03em;background:#fff;border:1px solid var(--signal);color:var(--signal);border-radius:3px;padding:4px 6px;cursor:pointer}
+.chip:hover{background:var(--signal);color:#fff}
+.pill{display:inline-block;font:700 12px/1 var(--font-display);letter-spacing:.04em;background:var(--signal);color:#fff;border-radius:3px;padding:4px 7px;margin-right:6px}
+#panel footer{padding:12px 18px 18px;color:var(--ink-soft);font-size:12.5px;display:flex;flex-direction:column;gap:4px;margin-top:auto}
+#panel footer a{color:var(--steel)}
+#stage{position:relative;background:var(--stage);min-width:0;min-height:0}
+#view{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#hint{position:absolute;left:14px;bottom:12px;background:rgba(255,255,255,.86);border:1px solid var(--line);border-radius:5px;padding:6px 10px;font-size:12.5px;color:var(--ink-soft);max-width:calc(100% - 28px)}
+#pad{position:absolute;right:14px;bottom:14px;display:none;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(2,44px);gap:5px}
+#pad button{background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:6px;cursor:pointer;font-size:17px;line-height:1}
+#pad button:active{background:var(--steel);color:#fff}
+#loading{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--stage);font:600 15px var(--font-display);color:var(--steel);text-align:center;padding:16px}
+#loading .bar{width:220px;height:5px;background:#c3cbd2;border-radius:3px;overflow:hidden}
+#loading .bar i{display:block;height:100%;width:8%;background:var(--signal);transition:width .2s}
+#menu{display:none;position:absolute;left:12px;top:12px;z-index:3;background:var(--steel);color:#fff;border:0;border-radius:5px;padding:8px 12px;font:600 13px var(--font-display);cursor:pointer}
+@media (max-width:760px){
+  #app{grid-template-columns:1fr}
+  #panel{position:absolute;z-index:4;left:0;top:0;bottom:0;width:min(316px,88vw);transform:translateX(-102%);transition:transform .2s;box-shadow:0 0 24px rgba(0,0,0,.25)}
+  #app.open #panel{transform:none}
+  #menu{display:block}
+  #hint{left:12px;right:12px;bottom:10px;font-size:12px}
+  #pad{bottom:54px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="panel" aria-label="Views and layers">
+    <header>
+      <h1>BPI Mobile Training Unit</h1>
+      <p>24 ft test house on a tandem-axle trailer. Issue B, steel framed: the Onshape model, exported at full scale.</p>
+    </header>
+    <div class="sec">
+      <h2>Outside</h2>
+      <div class="grid" id="outside"></div>
+    </div>
+    <div class="sec">
+      <h2>Walk inside</h2>
+      <div class="list" id="inside"></div>
+    </div>
+    <div class="sec" id="card" hidden></div>
+    <div class="sec">
+      <h2>Show</h2>
+      <div class="list" id="layers"></div>
+    </div>
+    <footer>
+      <span>Model: 1,353 parts, 66 tags. Dimensions in inches.</span>
+      <a href="https://cad.onshape.com/documents/8eefc23a38f31df31e8c4714/w/0e3b4ff71cbbec4ec3e4b3ae/e/971ed4a335c2cbfa99d17040">Open the model in Onshape</a>
+    </footer>
+  </aside>
+  <main id="stage">
+    <canvas id="view" aria-label="3D model of the training unit"></canvas>
+    <button id="menu" type="button" aria-expanded="false">Views and layers</button>
+    <div id="hint">Drag to turn the model, scroll to zoom, right-drag to slide. Click a part to see what it is.</div>
+    <div id="pad" aria-label="Move">
+      <span></span><button type="button" data-mv="f" aria-label="Step forward">&#9650;</button><span></span>
+      <button type="button" data-mv="l" aria-label="Step left">&#9664;</button><button type="button" data-mv="b" aria-label="Step back">&#9660;</button><button type="button" data-mv="r" aria-label="Step right">&#9654;</button>
+    </div>
+    <div id="loading"><span id="loadmsg">Loading the model</span><div class="bar"><i id="loadbar"></i></div></div>
+  </main>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function () {
+'use strict';
+var IN = 0.0254;
+var L = { ROOF: 1, CEIL: 2, STREET: 4, CURB: 8, ENDS: 16, PART: 32, SKIN: 64, INSUL: 128, TOPS: 256, STEPS: 512 };
+var WEBMATS = [{"c":"#e7e8ea","m":1.0,"r":0.38},{"c":"#0d0d10","m":0.0,"r":0.04},{"c":"#1d1d1e","m":0.0,"r":0.42},{"c":"#194bb8","m":0.0,"r":0.45},{"c":"#f2dda2","m":1.0,"r":0.22},{"c":"#d7dadd","m":0.85,"r":0.42},{"c":"#e5e5e1","m":0.0,"r":0.38},{"c":"#242426","m":0.0,"r":0.75},{"c":"#7d7b76","m":0.0,"r":1.0},{"c":"#3c3e42","m":0.0,"r":0.4},{"c":"#f3f3f6","m":1.0,"r":0.22},{"c":"#f7c5a4","m":1.0,"r":0.25},{"c":"#b1885b","m":0.0,"r":0.55},{"c":"#e7c419","m":0.0,"r":0.4},{"c":"#ff7300","m":0.0,"r":0.6},{"c":"#d7dadd","m":0.85,"r":0.42},{"c":"#dbdad4","m":0.0,"r":1.0},{"c":"#e68fa7","m":0.0,"r":1.0},{"c":"#e1eff3","m":0.0,"r":0.08,"o":0.28},{"c":"#e1eff3","m":0.0,"r":0.08,"o":0.5},{"c":"#95999b","m":0.0,"r":0.35},{"c":"#7e8184","m":0.0,"r":0.45},{"c":"#e6e3da","m":0.0,"r":0.9},{"c":"#59595b","m":1.0,"r":0.58},{"c":"#ff8b00","m":0.0,"r":0.1},{"c":"#bc0a12","m":0.0,"r":0.1},{"c":"#fff3e1","m":0.0,"r":0.6,"e":1},{"c":"#d7dadd","m":0.85,"r":0.42},{"c":"#dfded7","m":0.0,"r":0.75},{"c":"#997c59","m":0.0,"r":0.5},{"c":"#ead430","m":0.0,"r":0.45},{"c":"#128952","m":0.0,"r":0.35},{"c":"#b6a079","m":0.0,"r":0.8},{"c":"#2759ce","m":0.0,"r":0.4},{"c":"#ce2727","m":0.0,"r":0.4},{"c":"#c7ac85","m":0.0,"r":0.6},{"c":"#dfe7f1","m":0.0,"r":0.3,"o":0.32},{"c":"#e6f3fb","m":0.0,"r":0.05,"o":0.14},{"c":"#c41d22","m":0.0,"r":0.35},{"c":"#b31d24","m":0.0,"r":0.9},{"c":"#35373a","m":0.0,"r":0.36},{"c":"#1d1d1d","m":0.0,"r":0.85},{"c":"#3f3e3d","m":0.0,"r":0.95},{"c":"#d4d7d6","m":0.0,"r":0.38},{"c":"#d1b690","m":0.0,"r":0.62},{"c":"#d8bd6e","m":0.0,"r":0.9},{"c":"#ceced0","m":1.0,"r":0.26},{"c":"#272729","m":0.0,"r":0.42},{"c":"#9aa6b1","m":0.75,"r":0.5},{"c":"#d7dadd","m":0.85,"r":0.42},{"c":"#272729","m":0.0,"r":0.42},{"c":"#dfe1e3","m":1.0,"r":0.3},{"c":"#eceeee","m":0.55,"r":0.45},{"c":"#eaeae7","m":0.0,"r":0.45},{"c":"#e7e8ea","m":1.0,"r":0.45},{"c":"#ececeb","m":0.0,"r":0.32},{"c":"#ececec","m":0.0,"r":0.35},{"c":"#e7e7e3","m":0.0,"r":0.4},{"c":"#e5e5e1","m":0.0,"r":0.35},{"c":"#ceb288","m":0.0,"r":0.55},{"c":"#8bbfe5","m":0.0,"r":0.8}];
+
+// ---- what each control does ------------------------------------------------------------------
+var LAYERS = [
+  { id: 'roof', label: 'Roof', bits: L.ROOF },
+  { id: 'ceil', label: 'Ceiling and attic floor', bits: L.CEIL },
+  { id: 'street', label: 'Street-side wall', bits: L.STREET },
+  { id: 'curb', label: 'Curb-side wall', bits: L.CURB },
+  { id: 'ends', label: 'Front and rear walls', bits: L.ENDS },
+  { id: 'part', label: 'Partitions and bulkhead', bits: L.PART },
+  { id: 'skin', label: 'Siding, sheathing and drywall', bits: L.SKIN },
+  { id: 'insul', label: 'Insulation', bits: L.INSUL },
+  { id: 'tops', label: 'Flue tops and entry steps (off for travel)', bits: L.TOPS | L.STEPS },
+  { id: 'tags', label: 'Tag labels', bits: 0 }
+];
+// outside views: eye and look in inches (x from the rear, y from the curb side, z up); the distance is refitted to the window
+var OUTSIDE = [
+  { id: 'curb', label: 'Curb side', eye: [500, -315, 108], look: [152, 45, 85], hide: 0 },
+  { id: 'street', label: 'Street side', eye: [-190, 420, 120], look: [152, 45, 85], hide: 0 },
+  { id: 'pw', label: 'Training wall', note: 'street side, close up', eye: [100, 330, 80], look: [100, 100, 70], hide: 0, tight: true },
+  { id: 'front', label: 'Front', eye: [640, 51, 96], look: [152, 51, 85], hide: 0 },
+  { id: 'rear', label: 'Rear', eye: [-330, 30, 96], look: [152, 51, 85], hide: 0 },
+  { id: 'cutaway', label: 'Cutaway', note: 'roof and street wall off', eye: [372, 420, 292], look: [140, 48, 54], hide: L.ROOF | L.CEIL | L.STREET },
+  { id: 'plan', label: 'Plan', note: 'from above, roof off', eye: [150, 44, 700], look: [150, 51, 0], hide: L.ROOF | L.CEIL },
+  { id: 'framing', label: 'Framing', note: 'skins and insulation off', eye: [500, -315, 150], look: [152, 45, 85], hide: L.SKIN | L.INSUL },
+  { id: 'systems', label: 'Systems', note: 'equipment, ducts, flues, gas', eye: [372, 420, 250], look: [140, 48, 54], hide: L.ROOF | L.CEIL | L.STREET | L.CURB | L.ENDS | L.PART | L.INSUL }
+];
+var ROOMS = [
+  { id: 'main', label: 'Main test area and kitchen', no: '103', size: '9 ft-10 1/4 in x 7 ft-7 1/2 in', eye: [172, 87, 88], look: [105, 20, 58],
+    what: 'The blower door sets up in the 32 in entry door. Candidates assess the door, window, alarms, thermostat, lighting and air leaks here. The kitchen has the LP range, a ducted hood and a dishwasher with a data plate. The return grille is low on the wall to the CAZ, and the TV and mini-split head are on the street wall.',
+    tags: ['D1', 'BD-1', 'W1', 'R-1', 'EF-2', 'DW-1', 'KC-1', 'AS-1', 'TS-1', 'SD-1', 'FE-1', 'RG-1', 'TV-1', 'AC-1', 'CAM-4', 'CAM-5'] },
+  { id: 'bath', label: 'Bath / zone room', no: '101', size: '4 ft x 4 ft', eye: [50.5, 50.5, 88], look: [14, 14, 55],
+    what: 'A closed interior room for zonal pressure and pressure-pan tests. It has an undercut door, a supply register, a window, a vanity with a faucet and an exhaust fan ducted through the roof.',
+    tags: ['D2', 'W3', 'VA-1', 'EF-1', 'RJ-1', 'CAM-6'] },
+  { id: 'storage', label: 'Storage', no: '102', size: '4 ft x 3 ft-3 in', eye: [50.5, 60.5, 88], look: [14, 90, 50],
+    what: 'The second closed zone for zone-to-zone pressure tests. Steel shelving and tie-down rails hold the blower door kit and test equipment on the road.',
+    tags: ['D3', 'SH-1'] },
+  { id: 'caz', label: 'CAZ / mechanical room', no: '104', size: '4 ft-10 3/4 in x 7 ft-7 1/2 in', eye: [185.5, 84, 95], look: [223, 41, 56],
+    what: 'The combustion appliance zone. An 80% LP furnace and an atmospheric 40 gal water heater vent through 4 in B-vent flues. The gas manifold has a valved branch to each appliance. The dryer vents through the wall and the door closes itself against a gasket. Two louvered openings in the curb wall, one high and one low, bring in combustion air, and the sealed return duct crosses under the ceiling to the furnace.',
+    tags: ['F-1', 'WH-1', 'V-1', 'V-2', 'GP-1', 'D-1', 'DV-1', 'EP-1', 'D4', 'W2', 'CO-1', 'RG-1', 'CA-1', 'CA-2', 'CAM-2', 'CAM-3'] },
+  { id: 'bay', label: 'Equipment bay', no: '105', size: '3 ft-2 in x 7 ft-7 1/2 in', eye: [264, 9, 78], look: [262, 80, 36],
+    what: 'Sealed from the rooms by a vapor-tight bulkhead and reached only through the louvered outside doors. It holds the 5.5 kW LP generator, two 30 lb propane cylinders with an auto-changeover regulator, the 40 gal water tank and its 12 V pump.',
+    tags: ['GEN-1', 'LP-1', 'T-1', 'P-1', 'SP-1', 'D5', 'AC-1'] },
+  { id: 'attic', label: 'Attic', no: '', size: 'about 3 ft under the ridge', eye: [128, 52, 143], look: [235, 46, 114],
+    what: 'A vented attic you can climb into by the pull-down stair, with a plywood platform. R-30 batts cover the main room, blown fiberglass covers the rear rooms and the framing over the CAZ is bare. The supply trunk, the flues and six planted air leaks are here.',
+    tags: ['AS-1', 'AP-1', 'IN-1', 'IN-2', 'DS-1', 'AV-1', 'TD-1', 'TD-2', 'TD-3', 'TD-4', 'TD-5', 'TD-6', 'CAM-1'] }
+];
+
+// ---- three.js scene ---------------------------------------------------------------------------
+var canvas = document.getElementById('view'), stage = document.getElementById('stage');
+var renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' }); }
+catch (e) { fail('This browser could not start 3D graphics (WebGL). Try a current version of Chrome, Edge, Firefox or Safari.'); return; }
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.78;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
+var BG = new THREE.Color('#dfe6ec').convertSRGBToLinear();
+var scene = new THREE.Scene();
+scene.background = BG;
+scene.fog = new THREE.Fog(BG, 45, 150);
+var camera = new THREE.PerspectiveCamera(38, 1, 0.04, 400);
+camera.up.set(0, 0, 1);
+camera.position.set(12.7, -8, 2.8);
+var controls = new THREE.OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.dampingFactor = 0.12;
+controls.screenSpacePanning = true;
+
+// soft studio environment for reflections on metal
+(function () {
+  var pm = new THREE.PMREMGenerator(renderer), env = new THREE.Scene();
+  var g = new THREE.SphereGeometry(50, 32, 16), col = [], p = g.attributes.position, c = new THREE.Color();
+  for (var i = 0; i < p.count; i++) {
+    var t = p.getY(i) / 50;                                     // -1 bottom .. 1 top
+    if (t > 0) c.setRGB(0.80 - 0.18 * t, 0.87 - 0.10 * t, 0.96 - 0.02 * t); else c.setRGB(0.42 + 0.3 * (1 + t), 0.41 + 0.3 * (1 + t), 0.40 + 0.3 * (1 + t));
+    col.push(c.r, c.g, c.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  env.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  var sun = new THREE.Mesh(new THREE.SphereGeometry(6, 16, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  sun.position.set(20, 30, -25); env.add(sun);
+  var tex = pm.fromScene(env, 0.03).texture;
+  tex.encoding = THREE.LinearEncoding;
+  scene.environment = tex; pm.dispose();
+})();
+var hemi = new THREE.HemisphereLight(0xdfeaf6, 0x5f5a54, 0.42);
+hemi.position.set(0, 0, 1); scene.add(hemi);
+var sun = new THREE.DirectionalLight(0xfff1dc, 1.6);
+var SUN_DIR = new THREE.Vector3(Math.cos(0.733) * Math.cos(-1.082), Math.cos(0.733) * Math.sin(-1.082), Math.sin(0.733));   // 42 deg up, from the curb-front
+var CENTER = new THREE.Vector3(150 * IN, 51 * IN, 60 * IN);
+sun.position.copy(CENTER).addScaledVector(SUN_DIR, 22);
+sun.target.position.copy(CENTER);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -7; sun.shadow.camera.right = 7; sun.shadow.camera.top = 6; sun.shadow.camera.bottom = -5;
+sun.shadow.camera.near = 4; sun.shadow.camera.far = 42;
+sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; sun.shadow.radius = 2.5;
+scene.add(sun); scene.add(sun.target);
+var fillA = new THREE.DirectionalLight(0xdfe9ff, 0.34); fillA.position.set(6, 9, 5); scene.add(fillA);
+var fillB = new THREE.DirectionalLight(0xfff0e0, 0.16); fillB.position.set(-8, -3, 4); scene.add(fillB);
+var roomLights = new THREE.Group(); roomLights.visible = false; scene.add(roomLights);
+var ground = new THREE.Mesh(new THREE.CircleGeometry(160, 48), new THREE.MeshStandardMaterial({ color: new THREE.Color('#77736d').convertSRGBToLinear(), roughness: 0.95, metalness: 0, envMapIntensity: 0.2 }));
+ground.position.set(CENTER.x, CENTER.y, -0.004); ground.receiveShadow = true; scene.add(ground);
+
+// ---- state ------------------------------------------------------------------------------------
+var bodies = [], head = null, mats = [], hiMats = {}, hidden = 0, isolate = -1, mode = 'orbit', selected = [], labels = new THREE.Group(), showTags = false;
+var activeView = 'curb';
+scene.add(labels); labels.visible = false;
+
+function fail(msg) { var l = document.getElementById('loading'); l.style.display = 'flex'; document.getElementById('loadmsg').textContent = msg; var b = l.querySelector('.bar'); if (b) b.style.display = 'none'; }
+function progress(msg, f) { document.getElementById('loadmsg').textContent = msg; document.getElementById('loadbar').style.width = Math.round(f * 100) + '%'; }
+
+function makeMaterial(w) {
+  var m = new THREE.MeshStandardMaterial({ color: new THREE.Color(w.c).convertSRGBToLinear(), metalness: w.m, roughness: w.r, envMapIntensity: w.m > 0.5 ? 0.9 : 0.32 });
+  if (w.o) { m.transparent = true; m.opacity = w.o; m.depthWrite = false; m.side = THREE.DoubleSide; }
+  if (w.e) { m.emissive = new THREE.Color('#ffe7bd').convertSRGBToLinear(); m.emissiveIntensity = 1.0; }
+  return m;
+}
+function hiMaterial(i) {
+  if (!hiMats[i]) { var m = mats[i].clone(); m.emissive = new THREE.Color('#d9541e').convertSRGBToLinear(); m.emissiveIntensity = 0.55; hiMats[i] = m; }
+  return hiMats[i];
+}
+
+function load() {
+  progress('Loading the model', 0.08);
+  fetch('model.json').then(function (r) { if (!r.ok) throw new Error('model.json ' + r.status); return r.json(); }).then(function (arr) {
+    head = arr[0];
+    progress('Unpacking 1,353 parts', 0.45);
+    var b64 = arr.slice(1).join(''), bin = atob(b64), u8 = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    if (typeof DecompressionStream === 'undefined') throw new Error('nogzip');
+    return new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  }).then(function (buf) {
+    progress('Building the scene', 0.75);
+    build(buf);
+    document.getElementById('loading').style.display = 'none';
+    goOutside(OUTSIDE[0], true);
+    window.__mtuReady = true;
+  }).catch(function (e) {
+    fail(e && e.message === 'nogzip' ? 'This browser is too old to unpack the model. Try a current version of Chrome, Edge, Firefox or Safari.' : 'The model could not be loaded. Reload the page to try again.');
+    window.__mtuError = String(e);
+  });
+}
+
+function build(buf) {
+  var n = new Uint32Array(buf, 0, 1)[0], tv = 0, ti = 0, i;
+  for (i = 0; i < n; i++) { tv += head.bodies[i][0]; ti += head.bodies[i][1]; }
+  var P = new Uint16Array(buf, 4, tv * 3), N = new Int8Array(buf, 4 + tv * 6, tv * 3);
+  var off = 4 + tv * 9; if (off % 4) off += 4 - off % 4;
+  var I = new Uint16Array(buf, off, ti);
+  mats = WEBMATS.map(makeMaterial);
+  var q0 = head.q0, qs = head.qs, vo = 0, io = 0, model = new THREE.Group();
+  for (i = 0; i < n; i++) {
+    var b = head.bodies[i], nv = b[0], ni = b[1];
+    var pos = new Float32Array(nv * 3), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    for (var k = 0; k < nv; k++) for (var a = 0; a < 3; a++) {
+      var v = (q0[a] + P[(vo + k) * 3 + a] / 65535 * qs[a]);
+      if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v;
+      pos[k * 3 + a] = v * IN;
+    }
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(N.slice((vo) * 3, (vo + nv) * 3), 3, true));
+    g.setIndex(new THREE.BufferAttribute(I.slice(io, io + ni), 1));
+    g.computeBoundingSphere();
+    var mesh = new THREE.Mesh(g, mats[b[4]]);
+    var glassy = !!WEBMATS[b[4]].o;
+    mesh.castShadow = !glassy; mesh.receiveShadow = true; mesh.renderOrder = glassy ? 2 : 0;
+    mesh.userData.i = i;
+    bodies.push({ mesh: mesh, name: b[2], tag: b[3], mat: b[4], bits: b[5], comp: b[6], lo: lo, hi: hi });
+    model.add(mesh);
+    vo += nv; io += ni;
+  }
+  scene.add(model);
+  // warm light at each recessed can, used for the walk-in views
+  head.comps.forEach(function (c) {
+    if (c[0] === 'L-1' || c[0] === 'L-2') {
+      var pl = new THREE.PointLight(0xffe2b8, 0.42, 4.2, 2);
+      pl.position.set((c[2][0] + c[3][0]) / 2 * IN, (c[2][1] + c[3][1]) / 2 * IN, 107.5 * IN); roomLights.add(pl);
+    }
+  });
+  var attic = new THREE.PointLight(0xffe2b8, 0.9, 6, 2); attic.position.set(150 * IN, 51 * IN, 150 * IN); roomLights.add(attic);
+  var bay = new THREE.PointLight(0xffffff, 0.5, 3, 2); bay.position.set(263 * IN, 40 * IN, 100 * IN); roomLights.add(bay);
+  makeLabels();
+  applyVisibility();
+}
+
+// ---- visibility -------------------------------------------------------------------------------
+function applyVisibility() {
+  for (var i = 0; i < bodies.length; i++) {
+    var b = bodies[i];
+    b.mesh.visible = isolate >= 0 ? b.tag === isolate : (b.bits & hidden) === 0;
+  }
+  labels.children.forEach(function (s) { s.visible = isolate >= 0 ? s.userData.tag === isolate : (s.userData.bits & hidden) === 0; });
+  renderer.shadowMap.needsUpdate = true;
+  LAYERS.forEach(function (ly) {
+    var el = document.getElementById('ly-' + ly.id); if (!el) return;
+    el.checked = ly.id === 'tags' ? showTags : (hidden & ly.bits) === 0;
+  });
+}
+
+// ---- tag labels -------------------------------------------------------------------------------
+function labelTexture(text) {
+  var c = document.createElement('canvas'), x = c.getContext('2d'), w = 64 + text.length * 22;
+  c.width = w; c.height = 64;
+  x.fillStyle = '#d9541e'; x.beginPath();
+  var r = 10; x.moveTo(r, 4); x.arcTo(w - 4, 4, w - 4, 60, r); x.arcTo(w - 4, 60, 4, 60, r); x.arcTo(4, 60, 4, 4, r); x.arcTo(4, 4, w - 4, 4, r); x.fill();
+  x.fillStyle = '#ffffff'; x.font = '700 34px Archivo, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, w / 2, 34);
+  var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.minFilter = THREE.LinearFilter; return { tex: t, aspect: w / 64 };
+}
+function makeLabels() {
+  var seen = {}, cache = {};
+  head.comps.forEach(function (c, ci) {
+    var tag = c[0], lo = c[2], hi = c[3];
+    // one label per product; repeated fittings (lights, registers, wheels, jacks) get one label per tag
+    if (/^(L-1|DS-1|TR-1)$/.test(tag)) { if (seen[tag]) return; seen[tag] = 1; }
+    var ti = tagIndex(tag), bits = 0;
+    for (var i = 0; i < bodies.length; i++) if (bodies[i].comp === ci) { bits = bodies[i].bits; break; }
+    var ceilingItem = lo[2] > 105 && hi[2] < 119;
+    var p = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, ceilingItem ? lo[2] - 3 : hi[2] + 3];
+    if (lo[1] < 5.3 && hi[1] < 12) { p[1] = hi[1] + 2; p[2] = (lo[2] + hi[2]) / 2 + 8; }             // on the curb wall: stand the label off into the room
+    if (hi[1] > 96.7 && lo[1] > 86) { p[1] = lo[1] - 2; p[2] = (lo[2] + hi[2]) / 2 + 8; }             // on the street wall
+    var L2 = cache[tag] || (cache[tag] = labelTexture(tag));
+    var s = new THREE.Sprite(new THREE.SpriteMaterial({ map: L2.tex, sizeAttenuation: false, depthTest: true, transparent: true }));
+    s.scale.set(0.036 * L2.aspect, 0.036, 1); s.position.set(p[0] * IN, p[1] * IN, p[2] * IN);
+    s.userData = { tag: ti, comp: ci, bits: bits }; s.renderOrder = 5;
+    labels.add(s);
+  });
+}
+function tagIndex(tag) { for (var i = 0; i < head.tags.length; i++) if (head.tags[i][0] === tag) return i; return -1; }
+
+// ---- camera -----------------------------------------------------------------------------------
+var tween = null;
+function V(a) { return new THREE.Vector3(a[0] * IN, a[1] * IN, a[2] * IN); }
+function visibleSphere() {
+  var lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+  bodies.forEach(function (b) { if (!b.mesh.visible) return; for (var a = 0; a < 3; a++) { if (b.lo[a] < lo[a]) lo[a] = b.lo[a]; if (b.hi[a] > hi[a]) hi[a] = b.hi[a]; } });
+  var c = new THREE.Vector3((lo[0] + hi[0]) / 2 * IN, (lo[1] + hi[1]) / 2 * IN, (lo[2] + hi[2]) / 2 * IN);
+  var r = 0.5 * Math.sqrt(Math.pow(hi[0] - lo[0], 2) + Math.pow(hi[1] - lo[1], 2) + Math.pow(hi[2] - lo[2], 2)) * IN;
+  return { c: c, r: r, lo: lo, hi: hi };
+}
+// camera position and target that frame everything visible from a given direction: tight, and centred in the window
+function fitView(dir, fovDeg) {
+  var s = visibleSphere(), f = dir.clone().negate(), up = new THREE.Vector3(0, 0, 1);
+  var r = new THREE.Vector3().crossVectors(f, up); if (r.lengthSq() < 1e-8) r.set(1, 0, 0); r.normalize();
+  var u = new THREE.Vector3().crossVectors(r, f).normalize();
+  var tv = Math.tan(fovDeg * Math.PI / 360), th = tv * camera.aspect, pts = [], p = new THREE.Vector3(), i, k;
+  for (i = 0; i < bodies.length; i++) {
+    var b = bodies[i]; if (!b.mesh.visible) continue;
+    for (k = 0; k < 8; k++) pts.push((k & 1 ? b.hi[0] : b.lo[0]) * IN, (k & 2 ? b.hi[1] : b.lo[1]) * IN, (k & 4 ? b.hi[2] : b.lo[2]) * IN);
+  }
+  var t = s.c.clone(), d = 1;
+  for (var pass = 0; pass < 4; pass++) {
+    var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; d = 0;
+    for (i = 0; i < pts.length; i += 3) {
+      p.set(pts[i], pts[i + 1], pts[i + 2]).sub(t);
+      var z = p.dot(f); d = Math.max(d, Math.abs(p.dot(r)) / th - z, Math.abs(p.dot(u)) / tv - z);
+    }
+    for (i = 0; i < pts.length; i += 3) {
+      p.set(pts[i], pts[i + 1], pts[i + 2]).sub(t);
+      var zz = d + p.dot(f), sx = p.dot(r) / zz, sy = p.dot(u) / zz;
+      if (sx < x0) x0 = sx; if (sx > x1) x1 = sx; if (sy < y0) y0 = sy; if (sy > y1) y1 = sy;
+    }
+    t.addScaledVector(r, (x0 + x1) / 2 * d).addScaledVector(u, (y0 + y1) / 2 * d);
+  }
+  d *= 1.06;
+  return { pos: t.clone().addScaledVector(dir, d), target: t };
+}
+function setMode(m) {
+  mode = m;
+  var walk = m === 'walk';
+  roomLights.visible = walk;
+  renderer.toneMappingExposure = walk ? 0.66 : 0.78;
+  controls.enableZoom = !walk; controls.enablePan = !walk;
+  controls.rotateSpeed = walk ? -0.45 : 0.8;
+  controls.minDistance = walk ? 0.02 : 0.6; controls.maxDistance = walk ? 0.02 : 70;
+  controls.minPolarAngle = walk ? 0.25 : 0.02; controls.maxPolarAngle = walk ? Math.PI - 0.25 : Math.PI / 2 - 0.01;
+  document.getElementById('pad').style.display = walk ? 'grid' : 'none';
+  document.getElementById('hint').textContent = walk
+    ? 'Drag to look around. Arrow keys, W A S D or the buttons step through the room. Click a part to see what it is.'
+    : 'Drag to turn the model, scroll to zoom, right-drag to slide. Click a part to see what it is.';
+}
+function flyTo(pos, target, fov, instant) {
+  var p0 = camera.position.clone(), t0 = controls.target.clone(), f0 = camera.fov, start = performance.now(), dur = instant ? 0 : 850;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; if (reduce) dur = 0;
+  controls.enabled = false;
+  tween = function (now) {
+    var k = dur ? Math.min(1, (now - start) / dur) : 1, e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    camera.position.lerpVectors(p0, pos, e); controls.target.lerpVectors(t0, target, e);
+    camera.fov = f0 + (fov - f0) * e; camera.updateProjectionMatrix();
+    camera.lookAt(controls.target);
+    if (k >= 1) { tween = null; controls.enabled = true; controls.update(); }
+  };
+}
+function goOutside(v, instant) {
+  isolate = -1; hidden = v.hide; clearSelection(); activeView = v.id;
+  setMode('orbit'); applyVisibility(); showCard(null);
+  var fov = 36, dir = V(v.eye).sub(V(v.look)).normalize();
+  var fit = v.tight ? { pos: V(v.eye), target: V(v.look) } : fitView(dir, fov);
+  flyTo(fit.pos, fit.target, fov, instant);
+  markButtons();
+}
+function goRoom(r) {
+  isolate = -1; hidden = 0; clearSelection(); activeView = r.id;
+  setMode('walk'); applyVisibility(); showCard(r);
+  var eye = V(r.eye), dir = V(r.look).sub(eye).normalize();
+  flyTo(eye, eye.clone().addScaledVector(dir, 0.02), 74, false);
+  markButtons();
+}
+function step(fwd, side, dt) {
+  if (mode !== 'walk' || tween) return;
+  var d = new THREE.Vector3(); camera.getWorldDirection(d); d.z = 0; if (d.lengthSq() < 1e-6) return; d.normalize();
+  var r = new THREE.Vector3(d.y, -d.x, 0), mv = d.multiplyScalar(fwd * 1.1 * dt).add(r.multiplyScalar(side * 1.1 * dt));
+  camera.position.add(mv); controls.target.add(mv);
+}
+
+// ---- selection --------------------------------------------------------------------------------
+function clearSelection() { selected.forEach(function (i) { bodies[i].mesh.material = mats[bodies[i].mat]; }); selected = []; }
+function select(i) {
+  clearSelection();
+  var b = bodies[i], same = 0;
+  for (var k = 0; k < bodies.length; k++) {
+    var o = bodies[k];
+    if (b.comp >= 0 ? o.comp === b.comp : k === i) { o.mesh.material = hiMaterial(o.mat); selected.push(k); }
+    if (o.name === b.name && (b.comp < 0)) same++;
+  }
+  var tag = head.tags[b.tag], count = 0; bodies.forEach(function (o) { if (o.tag === b.tag) count++; });
+  var card = document.getElementById('card');
+  card.hidden = false; card.innerHTML = '';
+  var h = document.createElement('h3'); h.innerHTML = '<span class="pill"></span>'; h.firstChild.textContent = tag[0]; h.appendChild(document.createTextNode(tag[1])); card.appendChild(h);
+  var p = document.createElement('p'); p.textContent = head.names[b.name].replace(/^\S+\s/, ''); card.appendChild(p);
+  var m = document.createElement('p'); m.className = 'meta';
+  m.textContent = (b.comp < 0 && same > 1 ? same + ' identical pieces. ' : '') + count.toLocaleString('en-US') + ' model parts carry tag ' + tag[0] + '.'; card.appendChild(m);
+  var row = document.createElement('div'); row.className = 'tagrow';
+  var iso = document.createElement('button'); iso.type = 'button'; iso.className = 'chip'; iso.textContent = 'Show only ' + tag[0];
+  iso.addEventListener('click', function () { isolate = b.tag; applyVisibility(); if (mode === 'orbit') { var dir = camera.position.clone().sub(controls.target).normalize(), fit = fitView(dir, camera.fov); flyTo(fit.pos, fit.target, camera.fov, false); } showIsolated(tag); });
+  row.appendChild(iso); card.appendChild(row);
+}
+function showIsolated(tag) {
+  var card = document.getElementById('card'); card.hidden = false; card.innerHTML = '';
+  var h = document.createElement('h3'); h.innerHTML = '<span class="pill"></span>'; h.firstChild.textContent = tag[0]; h.appendChild(document.createTextNode(tag[1])); card.appendChild(h);
+  var p = document.createElement('p'); p.textContent = 'Only the parts with this tag are shown.'; card.appendChild(p);
+  var row = document.createElement('div'); row.className = 'tagrow';
+  var back = document.createElement('button'); back.type = 'button'; back.className = 'chip'; back.textContent = 'Show everything again';
+  back.addEventListener('click', function () { isolate = -1; clearSelection(); applyVisibility(); showCard(roomById(activeView)); });
+  row.appendChild(back); card.appendChild(row);
+}
+function roomById(id) { for (var i = 0; i < ROOMS.length; i++) if (ROOMS[i].id === id) return ROOMS[i]; return null; }
+function showCard(r) {
+  var card = document.getElementById('card');
+  if (!r) { card.hidden = true; card.innerHTML = ''; return; }
+  card.hidden = false; card.innerHTML = '';
+  var h = document.createElement('h3'); h.textContent = r.label; card.appendChild(h);
+  var m = document.createElement('p'); m.className = 'meta'; m.textContent = (r.no ? 'Room ' + r.no + ' · ' : '') + r.size; card.appendChild(m);
+  var p = document.createElement('p'); p.textContent = r.what; card.appendChild(p);
+  var row = document.createElement('div'); row.className = 'tagrow';
+  r.tags.forEach(function (t) {
+    var ti = tagIndex(t); if (ti < 0) return;
+    var c = document.createElement('button'); c.type = 'button'; c.className = 'chip'; c.textContent = t; c.title = head.tags[ti][1];
+    c.addEventListener('click', function () { for (var i = 0; i < bodies.length; i++) if (bodies[i].tag === ti && bodies[i].mesh.visible) { select(i); return; } for (var j = 0; j < bodies.length; j++) if (bodies[j].tag === ti) { select(j); return; } });
+    row.appendChild(c);
+  });
+  card.appendChild(row);
+}
+var ray = new THREE.Raycaster(), down = null;
+canvas.addEventListener('pointerdown', function (e) { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+canvas.addEventListener('pointerup', function (e) {
+  if (!down || Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 6 || performance.now() - down.t > 600 || !bodies.length) { down = null; return; }
+  down = null;
+  var r = canvas.getBoundingClientRect(), m = new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(m, camera);
+  var list = []; bodies.forEach(function (b) { if (b.mesh.visible) list.push(b.mesh); });
+  var hit = ray.intersectObjects(list, false);
+  for (var i = 0; i < hit.length; i++) { if (!WEBMATS[bodies[hit[i].object.userData.i].mat].o || hit.length === 1) { select(hit[i].object.userData.i); return; } }
+  if (hit.length) { select(hit[0].object.userData.i); return; }
+  if (isolate < 0) { clearSelection(); showCard(roomById(activeView)); }      // a click on empty space lets go of the part
+});
+
+// ---- panel ------------------------------------------------------------------------------------
+function markButtons() {
+  Array.prototype.forEach.call(document.querySelectorAll('[data-view]'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-view') === activeView ? 'true' : 'false'); });
+}
+(function () {
+  var o = document.getElementById('outside');
+  OUTSIDE.forEach(function (v) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.setAttribute('data-view', v.id); b.textContent = v.label;
+    if (v.note) { var s = document.createElement('small'); s.textContent = v.note; b.appendChild(s); }
+    b.addEventListener('click', function () { if (bodies.length) { goOutside(v); closeMenu(); } }); o.appendChild(b);
+  });
+  var r = document.getElementById('inside');
+  ROOMS.forEach(function (v) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.setAttribute('data-view', v.id); b.textContent = v.label;
+    b.addEventListener('click', function () { if (bodies.length) { goRoom(v); closeMenu(); } }); r.appendChild(b);
+  });
+  var l = document.getElementById('layers');
+  LAYERS.forEach(function (ly) {
+    var lab = document.createElement('label'); lab.className = 'tog';
+    var inp = document.createElement('input'); inp.type = 'checkbox'; inp.id = 'ly-' + ly.id; inp.checked = ly.id !== 'tags';
+    var sw = document.createElement('span'); sw.className = 'sw';
+    var tx = document.createElement('span'); tx.textContent = ly.label;
+    inp.addEventListener('change', function () {
+      if (ly.id === 'tags') { showTags = inp.checked; labels.visible = showTags; return; }
+      isolate = -1;
+      if (inp.checked) hidden &= ~ly.bits; else hidden |= ly.bits;
+      applyVisibility();
+    });
+    lab.appendChild(inp); lab.appendChild(sw); lab.appendChild(tx); l.appendChild(lab);
+  });
+  var menu = document.getElementById('menu'), app = document.getElementById('app');
+  menu.addEventListener('click', function () { var open = app.classList.toggle('open'); menu.setAttribute('aria-expanded', open ? 'true' : 'false'); });
+  canvas.addEventListener('pointerdown', closeMenu);
+  function closeMenuInner() { app.classList.remove('open'); menu.setAttribute('aria-expanded', 'false'); }
+  window.__closeMenu = closeMenuInner;
+})();
+function closeMenu() { if (window.__closeMenu) window.__closeMenu(); }
+
+// ---- input for walking --------------------------------------------------------------------------
+var keys = {}, padDir = null;
+window.addEventListener('keydown', function (e) { if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; keys[e.key.toLowerCase()] = true; if (mode === 'walk' && /^arrow/.test(e.key.toLowerCase())) e.preventDefault(); });
+window.addEventListener('keyup', function (e) { keys[e.key.toLowerCase()] = false; });
+Array.prototype.forEach.call(document.querySelectorAll('#pad button'), function (b) {
+  b.addEventListener('pointerdown', function (e) { padDir = b.getAttribute('data-mv'); e.preventDefault(); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { b.addEventListener(ev, function () { padDir = null; }); });
+});
+canvas.addEventListener('wheel', function (e) { if (mode === 'walk') { e.preventDefault(); step(-e.deltaY * 0.004, 0, 1); } }, { passive: false });
+
+// ---- frame loop -------------------------------------------------------------------------------
+function resize() {
+  var w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+if (window.ResizeObserver) new ResizeObserver(resize).observe(stage);
+var last = performance.now();
+function frame(now) {
+  var dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (tween) tween(now);
+  else {
+    var f = (keys.w || keys.arrowup || padDir === 'f' ? 1 : 0) - (keys.s || keys.arrowdown || padDir === 'b' ? 1 : 0);
+    var s = (keys.d || keys.arrowright || padDir === 'r' ? 1 : 0) - (keys.a || keys.arrowleft || padDir === 'l' ? 1 : 0);
+    if (f || s) step(f, s, dt);
+    controls.update();
+  }
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+resize(); requestAnimationFrame(frame); load();
+window.__mtu = { cam: function (eye, look, fov, hide) { isolate = -1; hidden = hide || 0; clearSelection(); setMode('orbit'); applyVisibility(); showCard(null); flyTo(V(eye), V(look), fov || 36, true); }, goOutside: function (id) { OUTSIDE.forEach(function (v) { if (v.id === id) goOutside(v, true); }); }, goRoom: function (id) { ROOMS.forEach(function (v) { if (v.id === id) { goRoom(v); } }); }, tags: function (on) { showTags = on; labels.visible = on; applyVisibility(); }, isolate: function (tag) { clearSelection(); isolate = tagIndex(tag); applyVisibility(); var dir = camera.position.clone().sub(controls.target).normalize(), fit = fitView(dir, camera.fov); flyTo(fit.pos, fit.target, camera.fov, true); }, pick: function (tag) { var ti = tagIndex(tag); for (var i = 0; i < bodies.length; i++) if (bodies[i].tag === ti) { select(i); return true; } return false; } };
+})();
+</script>
+</body>
+</html>
